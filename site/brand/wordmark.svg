@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1452" height="360" viewBox="0 0 726 180">
+<title>AlenHot</title>
+<path fill="#F0440B" transform="translate(10 13.200000000000003) scale(1.23)" d="M14 114C4 106 0 96 0 83C0 61 16 43 40 31C36 38 35 45 37 51C61 32 75 19 67 0C86 8 95 27 89 52C88 59 84 68 81 76C89 73 94 65 95 59C106 83 98 104 84 114L56 65C53 59.8 46 59.8 43 65ZM29 120L46.5 90C47.8 87.4 51.2 87.4 52.6 90L70 120C57 113 42 113 29 120Z"/>
+<g transform="translate(162 39)"><g transform="translate(0 0)" fill="#111624"><path d="M60 88H16Q10 88 13 82L46 18Q52 4 59 18L93 89" stroke="#111624" stroke-width="23" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g transform="translate(111 0)" fill="#111624"><path d="M11.5 10V89" stroke="#111624" stroke-width="23" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g transform="translate(142 0)" fill="#111624"><path d="M62 86C55 91 48 92 39 92C22 92 10.5 81 10.5 64C10.5 47 21 34 39 34C56 34 66 46 66 58Q66 63 60 63H16" stroke="#111624" stroke-width="20" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g transform="translate(227 0)" fill="#111624"><path d="M11.5 90V61C11.5 45 22 36 37.5 36S63.5 45 63.5 61V90" stroke="#111624" stroke-width="23" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g transform="translate(314 0)" fill="#111624"><path d="M12 11V89M75 11V89M12 49H75" stroke="#111624" stroke-width="24" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g transform="translate(409 0)" fill="#F0440B"><path d="M39.5 24C64 24 79 40 79 63C79 86 64 102 39.5 102S0 86 0 63C0 40 15 24 39.5 24ZM28 93C16 87 13 70 30 54L31 64Q44 52 39 33Q56 44 54 66L60 58C67 72 64 85 52 93C56 84 51 76 43 67C42 76 26 79 28 93Z" fill-rule="evenodd"/></g>
+<g transform="translate(496 0)" fill="#111624"><path d="M12 15V69Q12 90 34 90H43M12 39H43" stroke="#111624" stroke-width="22" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+</svg>

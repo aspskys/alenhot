@@ -118,7 +118,7 @@ export interface WebModule {
   /** Phone tab bar: tabs before 我的. */
   tabs?: Tab[];
   /** The 我的 page: rows ahead of the engine's tools. */
-  tools?: Array<{ to: string; label: Text; icon: ReactNode }>;
+  tools?: Array<{ to: string; label: Text; icon: ReactNode; nofollow?: boolean }>;
   /**
    * Parts of every public page (root.tsx); the admin has its own chrome and gets none of them. A page that keeps
    * something at the window's foot keeps clear of the "Prefer English?" bar with var(--english-hint-cover) (app.css).

@@ -7,7 +7,7 @@ import { SITE } from "@aihot/site";
 import { pendingReport, timelineLayout, timelineTree, type PosterReport } from "./story-timeline.ts";
 import { brandMark, clamp, ENGLISH_LAYOUT_VERSION, ensurePngFile, FALLBACK_FONTS, fitLines, h, nameMark, plainEnglish, renderPng, SITE_HOST, wrapLines, type Node } from "./og.ts";
 
-export const POSTER_TEMPLATE_VERSION = "poster-2026-09-29.1";
+export const POSTER_TEMPLATE_VERSION = "poster-2026-12-30.2";
 const WIDTH = 1080;
 const HEIGHT = 1440;
 

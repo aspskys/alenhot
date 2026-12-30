@@ -1,9 +1,10 @@
+import { isApiOwned } from "@aihot/contracts/http-policy";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { IntentLink } from "../ui/IntentLink";
 import { useContainedScroll } from "../ui/Page";
 import { SITE } from "@aihot/site";
-import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
+import { SiteIcon, Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { useHydrated } from "../../lib/hydration";
 import { getReadIds, setChangelogSeen, useChangelogSeen } from "../../lib/local-state";
 import { activeSidebarItem, rail, railIsActive, sidebar, type NavItem } from "./nav";
@@ -33,9 +34,11 @@ export function useChangelogDot(latestVersion: string | null): boolean {
 function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: boolean }) {
   const t = useT();
   const Icon = item.icon;
+  const EntryLink = isApiOwned(item.to) ? Link : IntentLink;
   return (
-    <IntentLink
+    <EntryLink
       to={item.to}
+      reloadDocument={isApiOwned(item.to)}
       rel={item.nofollow ? "nofollow" : undefined}
       aria-current={active ? "page" : undefined}
       className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-ui-body-sm transition-colors touch:h-11 ${
@@ -47,7 +50,7 @@ function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: 
       </span>
       <span className="min-w-0 truncate">{t(item.label)}</span>
       {dot && item.changelog && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-hot" aria-label={t("有新的更新", "New updates")} />}
-    </IntentLink>
+    </EntryLink>
   );
 }
 
@@ -65,7 +68,7 @@ function Rail({ dot }: { dot: boolean }) {
   return (
     <aside ref={railRef} className={`scrollbar-thin sticky top-0 z-30 hidden h-dvh w-16 shrink-0 flex-col items-center border-r border-line bg-sidebar px-1.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5 lg:flex wide:hidden short:overflow-y-auto short:pt-3 ${railOverscroll}`}>
       <Link to="/" className="mb-3 flex size-11 shrink-0 items-center justify-center text-accent short:mb-1" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
-        <RingMark className="size-7" />
+        <SiteIcon className="size-7" />
       </Link>
       <nav className="flex w-full flex-col gap-1" aria-label={t("主导航", "Main")}>
         {rail(locale).map((tab) => {
@@ -108,7 +111,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
       <Rail dot={dot} />
       <aside ref={columnRef} className={`scrollbar-thin sticky top-0 hidden h-dvh w-[180px] shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-6 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
         <Link to="/" className="mb-4 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
-          <Wordmark size={26} />
+          <Wordmark size={34} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label={t("主导航", "Main")}>
           {sidebar(locale).map((section) => {

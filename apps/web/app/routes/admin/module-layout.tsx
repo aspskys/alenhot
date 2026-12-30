@@ -3,7 +3,7 @@
 // gets the site's 404.
 import { data, Outlet, useNavigation } from "react-router";
 import { SITE } from "@aihot/site";
-import { RingMark } from "@aihot/site/brand/Logo.tsx";
+import { SiteIcon } from "@aihot/site/brand/Logo.tsx";
 import { MODULES } from "@aihot/site/modules";
 import { NavigationProgress } from "../../components/shell/Chrome";
 import { adminPageAccess, GRAY_HEADERS } from "../../lib/admin.server";
@@ -25,7 +25,7 @@ export default function ModuleAdminLayout({ loaderData }: { loaderData: { name: 
   const navigation = useNavigation();
   const brand = (
     <span className="flex items-center gap-2">
-      <RingMark className="size-6 text-accent" />
+      <SiteIcon className="size-6" />
       <span className="text-ui-body font-semibold tracking-tight text-ink">{`${SITE.name} 后台`}</span>
     </span>
   );

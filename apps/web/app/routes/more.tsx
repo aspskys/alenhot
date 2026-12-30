@@ -1,3 +1,4 @@
+import { isApiOwned } from "@aihot/contracts/http-policy";
 import { type ReactNode } from "react";
 import { useRouteLoaderData } from "react-router";
 import { POLICY, SITE } from "@aihot/site";
@@ -67,7 +68,7 @@ function RowLink({ row, dot = false }: { row: Row; dot?: boolean }) {
   if (!shown(row, locale)) return null;
   return (
     <li>
-      <Link viewTransition to={row.to} rel={row.nofollow ? "nofollow" : undefined} className="flex min-h-[52px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink transition-colors active:bg-bg-sunk lg:hover:bg-bg-sunk">
+      <Link viewTransition to={row.to} reloadDocument={isApiOwned(row.to)} rel={row.nofollow ? "nofollow" : undefined} className="flex min-h-[52px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink transition-colors active:bg-bg-sunk lg:hover:bg-bg-sunk">
         <span className="text-ink-3">{row.icon}</span>
         <span className="flex flex-1 items-center gap-2">
           {t(row.label)}

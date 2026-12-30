@@ -3,7 +3,7 @@ import {
 } from "react-router";
 import { latestVersion } from "./lib/changelog-version.server";
 import { SITE } from "@aihot/site";
-import { RingMark } from "@aihot/site/brand/Logo.tsx";
+import { SiteIcon } from "@aihot/site/brand/Logo.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Route } from "./+types/root";
 import "./app.css";
@@ -32,18 +32,16 @@ import { feedPath, localeOf, translator, useLocale, useT } from "./lib/i18n";
 const ARRAY_AT = 'if(!Array.prototype.at)Object.defineProperty(Array.prototype,"at",{configurable:true,writable:true,value:function at(i){var n=this.length,k=Math.trunc(+i)||0;if(k<0)k+=n;if(k>=0&&k<n)return this[k]}})';
 
 export const links: Route.LinksFunction = () => [
-  { rel: "icon", href: "/favicon.ico", sizes: "any" },
-  { rel: "icon", type: "image/png", href: "/icon.png" },
-  { rel: "apple-touch-icon", href: "/apple-icon.png" },
-  { rel: "manifest", href: "/manifest.webmanifest" },
+  { rel: "icon", href: "/favicon.ico?v=1.2", sizes: "any" },
+  { rel: "icon", type: "image/png", href: "/icon.png?v=1.2" },
+  { rel: "apple-touch-icon", href: "/apple-icon.png?v=1.2" },
+  { rel: "manifest", href: "/manifest.webmanifest?v=1.2" },
 ];
 
 /** The release rendering this document: once a newer one is deployed, a render error reloads the page (entry.client). */
 export function loader({ request, context }: Route.LoaderArgs) {
-  for (const m of webModules()) {
-    const headers = m.root?.documentHeaders?.(request);
-    if (headers) context.set(documentRead, { ...context.get(documentRead), ...headers });
-  }
+  const headers = Object.assign({}, ...webModules().map((module) => module.root?.documentHeaders?.(request)));
+  context.set(documentRead, headers);
   return { changelogVersion: latestVersion, release: process.env.AIHOT_RELEASE ?? null };
 }
 
@@ -171,7 +169,7 @@ export function ErrorBoundary() {
   const body = (
     <div className="flex min-h-[70vh] items-center justify-center px-2 py-16">
       <div className="max-w-sm text-center">
-        <RingMark className="mx-auto mb-5 size-10 text-accent" />
+        <SiteIcon className="mx-auto mb-5 size-10" />
         <div className="mono text-ui-caption text-ink-4">{status}</div>
         <h1 className="mt-1.5 text-ui-heading font-bold text-ink">
           {gone ? t("这条内容已下架", "This page has been removed") : missing ? t("找不到这个页面", "Page not found") : t("暂时无法加载", "Can't load this page")}
