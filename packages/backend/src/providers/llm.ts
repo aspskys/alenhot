@@ -7,9 +7,10 @@ import type { ModelPreset } from "@aihot/contracts/site-config";
 import { PRESETS } from "@aihot/site/models";
 import { credential, modelCallsEnabled } from "../config.ts";
 import { sha256 } from "../lib/ids.ts";
+import { shutdownSignal } from "../lib/shutdown.ts";
 import {
   assertAccepted, failureKind, logicalKeyFor, ModelOutputError, ModelUnavailableError, paidRequest, ProviderRejectedError, receiptState, rejectReceivedResponse,
-  type ReceiptRequest,
+  type ReceiptRequest, type ReceiptResult,
 } from "./receipts.ts";
 import { enterModelCircuit, recordModelHealth, type CircuitPermit } from "./circuit.ts";
 
@@ -115,6 +116,41 @@ export function rejectConnectFailure(error: unknown): never {
   throw error;
 }
 
+type ModelSlots = { active: number; waiting: Set<() => void> };
+const modelSlots = new Map<string, ModelSlots>();
+
+/**
+ * Requests this process keeps in flight to one model address. An account that serves few requests at
+ * once (a shared key, a subscription plan) answers the rest with 429 and a cooldown, so with
+ * LLM_MAX_CONCURRENCY set, a call past the limit waits here for a slot instead of being sent and
+ * refused. Unset or 0 sends everything at once. A call waiting when the process stops is not sent:
+ * it fails like one not yet admitted, and its job runs again after the restart.
+ */
+async function acquireModelSlot(baseUrl: string): Promise<() => void> {
+  const signal = shutdownSignal.signal;
+  const configured = Number(process.env.LLM_MAX_CONCURRENCY);
+  const limit = configured > 0 ? configured : Infinity;
+  const slots = modelSlots.get(baseUrl) ?? { active: 0, waiting: new Set<() => void>() };
+  modelSlots.set(baseUrl, slots);
+  if (slots.active < limit) slots.active++;
+  else {
+    // Admitted calls keep their turn: the receipt decides what shutdown still allows (a saved answer).
+    signal.throwIfAborted();
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const admit = () => { slots.active++; signal.removeEventListener("abort", abort); resolve(); };
+    const abort = () => { slots.waiting.delete(admit); reject(signal.reason); };
+    slots.waiting.add(admit);
+    signal.addEventListener("abort", abort, { once: true });
+    await promise;
+  }
+  return () => {
+    slots.active--;
+    const admit = slots.waiting.values().next().value;
+    if (admit) { slots.waiting.delete(admit); admit(); }
+    else if (!slots.active) modelSlots.delete(baseUrl);
+  };
+}
+
 export function isConnectFailure(error: unknown): boolean {
   const cause = (error as Error)?.cause ?? error;
   if (cause instanceof AggregateError) return cause.errors.length > 0 && cause.errors.every(isConnectFailure);
@@ -212,52 +248,58 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, plan?: Re
   };
 
   const paid: ReceiptRequest = { ...request, fallbackFor };
-  const receipt = await paidRequest(
-    paid,
-    async () => {
-      const started = performance.now();
-      let res: Response;
-      let text: string;
-      try {
-        // Start the clock at dispatch, after receipt admission. Only feedback has a shared
-        // forwarding deadline. In particular a backup must not cut a paid primary attempt short.
-        if (spec.service === "dashscope" && opts.purpose === "judge_feedback") paid.deadline ??= AbortSignal.timeout(timeoutMs);
-        res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify(body),
-          signal: paid.deadline ?? AbortSignal.timeout(timeoutMs),
-        });
-        text = await res.text();
-        assertAccepted(spec.service, res.status, text);
-      } catch (error) {
-        const failure = isConnectFailure(error) ? new ProviderRejectedError(`connect failed: ${String(error)}`, null, true) : error;
-        // A refusal is the provider answering; any other failure counts against its availability.
-        if (circuit) await recordModelHealth(spec.service, permit!, failureKind(failure) !== "refused");
-        throw failure;
-      }
-      if (circuit) await recordModelHealth(spec.service, permit!, false);
-      let json: Record<string, unknown>;
-      try {
-        json = JSON.parse(text);
-        if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("Expected a response object");
-      } catch {
-        json = { unparsable: text.slice(0, 20000) };
-      }
-      const finishReason = (json.choices as Array<{ finish_reason?: string }> | undefined)?.[0]?.finish_reason;
-      if (finishReason === "content_filter" || finishReason === "sensitive") {
-        throw new ProviderRejectedError(`${spec.service} finish_reason=${finishReason}: content_filter`, 200, false, false);
-      }
-      const usage = (json.usage as Record<string, unknown> | undefined) ?? null;
-      return {
-        response: { ...json, _latencyMs: Math.round(performance.now() - started) },
-        requestId: (json.id as string | undefined) ?? res.headers.get("x-request-id"),
-        usage,
-        cost: null,
-      };
-    },
-    circuit ? async tx => { permit = await enterModelCircuit(tx, spec.service, timeoutMs); } : undefined,
-  );
+  const releaseSlot = await acquireModelSlot(baseUrl.replace(/\/$/, ""));
+  let receipt: ReceiptResult;
+  try {
+    receipt = await paidRequest(
+      paid,
+      async () => {
+        const started = performance.now();
+        let res: Response;
+        let text: string;
+        try {
+          // Start the clock at dispatch, after receipt admission. Only feedback has a shared
+          // forwarding deadline. In particular a backup must not cut a paid primary attempt short.
+          if (spec.service === "dashscope" && opts.purpose === "judge_feedback") paid.deadline ??= AbortSignal.timeout(timeoutMs);
+          res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify(body),
+            signal: paid.deadline ?? AbortSignal.timeout(timeoutMs),
+          });
+          text = await res.text();
+          assertAccepted(spec.service, res.status, text);
+        } catch (error) {
+          const failure = isConnectFailure(error) ? new ProviderRejectedError(`connect failed: ${String(error)}`, null, true) : error;
+          // A refusal is the provider answering; any other failure counts against its availability.
+          if (circuit) await recordModelHealth(spec.service, permit!, failureKind(failure) !== "refused");
+          throw failure;
+        }
+        if (circuit) await recordModelHealth(spec.service, permit!, false);
+        let json: Record<string, unknown>;
+        try {
+          json = JSON.parse(text);
+          if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("Expected a response object");
+        } catch {
+          json = { unparsable: text.slice(0, 20000) };
+        }
+        const finishReason = (json.choices as Array<{ finish_reason?: string }> | undefined)?.[0]?.finish_reason;
+        if (finishReason === "content_filter" || finishReason === "sensitive") {
+          throw new ProviderRejectedError(`${spec.service} finish_reason=${finishReason}: content_filter`, 200, false, false);
+        }
+        const usage = (json.usage as Record<string, unknown> | undefined) ?? null;
+        return {
+          response: { ...json, _latencyMs: Math.round(performance.now() - started) },
+          requestId: (json.id as string | undefined) ?? res.headers.get("x-request-id"),
+          usage,
+          cost: null,
+        };
+      },
+      circuit ? async tx => { permit = await enterModelCircuit(tx, spec.service, timeoutMs); } : undefined,
+    );
+  } finally {
+    releaseSlot();
+  }
 
   const response = receipt.response as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: Record<string, unknown> };
   const content = response.choices?.[0]?.message?.content ?? "";

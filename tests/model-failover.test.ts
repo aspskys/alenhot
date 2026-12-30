@@ -1,8 +1,10 @@
 // Failure modes: outages keep charging the primary; concurrent recovery probes flood it; a restart
 // forgets the outage; a saved backup answer is bought again; timeouts lose their billing history;
 // budget, input and output errors accidentally trigger a second provider.
-import { pointModels, Reply, stub, tag } from "./setup.ts";
+import { gate, pointModels, Reply, stub, tag } from "./setup.ts";
+import { pollFor } from "./poll.ts";
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { after, beforeEach, test } from "node:test";
 import { spawn } from "node:child_process";
 import { z } from "zod";
@@ -15,9 +17,9 @@ import { runsOverview } from "@aihot/backend/admin/runs";
 import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
 
 const answer = (value: string) => ({ choices: [{ message: { content: JSON.stringify({ value }) } }] });
-let primaryAnswer: () => unknown = () => answer("primary");
+let primaryAnswer: (hit: number) => unknown = () => answer("primary");
 let backupAnswer: (body: string) => unknown = () => answer("backup");
-const primary = await stub(() => primaryAnswer());
+const primary = await stub(hit => primaryAnswer(hit));
 const backup = await stub((_, req) => backupAnswer(req.body));
 pointModels(primary.url, ["deepseek-flash", "glm-5.3-flash"]);
 pointModels(backup.url, ["qwen3.8-flash"]);
@@ -167,4 +169,55 @@ test("429 account refusals stop at the primary while temporary throttling can us
   primaryAnswer = () => new Reply(429, { error: { code: "1302", message: "请求频率过高" } });
   assert.equal((await chatJson({ ...opts, subject: `${opts.subject}-rate`, user: "rate-limited" })).model, "qwen3.8-flash");
   assert.equal(backup.hits(), calls + 1);
+});
+
+test("LLM_MAX_CONCURRENCY keeps only that many calls to one model address in flight; a finished or refused call hands its slot to the next", async () => {
+  process.env.LLM_MAX_CONCURRENCY = "2";
+  try {
+    const held = [gate(), gate(), gate()];
+    const before = primary.hits();
+    let inFlight = 0;
+    let peak = 0;
+    primaryAnswer = async hit => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await held[hit - before - 1]!.promise;
+      inFlight--;
+      return answer("primary");
+    };
+    const calls = ["a", "b", "c"].map(name => chatJson(request(`slot-${name}`)));
+    await pollFor(() => primary.hits() === before + 2, "the first two calls to reach the model");
+    await delay(30);
+    assert.equal(primary.hits(), before + 2, "the third call waits for a slot instead of being sent");
+    held[0].open();
+    await pollFor(() => primary.hits() === before + 3, "the third call once a slot is free");
+    assert.equal(peak, 2);
+    held[1].open();
+    held[2].open();
+    assert.deepEqual((await Promise.all(calls)).map(result => [result.model, result.data.value]),
+      [["deepseek-flash", "primary"], ["deepseek-flash", "primary"], ["deepseek-flash", "primary"]]);
+    // One slot, and its holder is refused: the next call must still go through, on the primary.
+    process.env.LLM_MAX_CONCURRENCY = "1";
+    inFlight = 0;
+    peak = 0;
+    const refusedAt = primary.hits() + 1;
+    const heldRefused = gate();
+    primaryAnswer = async hit => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      if (hit === refusedAt) await heldRefused.promise;
+      inFlight--;
+      return hit === refusedAt ? new Reply(429, { error: { code: "1302", message: "请求频率过高" } }) : answer("primary");
+    };
+    const pair = [chatJson(request("slot-refused")), chatJson(request("slot-after-refused"))];
+    await pollFor(() => primary.hits() === refusedAt, "the first of two calls under one slot");
+    await delay(30);
+    assert.equal(primary.hits(), refusedAt, "with one slot, the second call waits");
+    heldRefused.open();
+    assert.deepEqual((await Promise.all(pair)).map(result => result.model).sort(), ["deepseek-flash", "qwen3.8-flash"]);
+    assert.equal(peak, 1);
+    assert.equal(primary.hits(), refusedAt + 1);
+  } finally {
+    delete process.env.LLM_MAX_CONCURRENCY;
+  }
 });
